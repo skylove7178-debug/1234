@@ -1,0 +1,112 @@
+import React, { useState } from 'react';
+import { BrainCircuit, Lock, Unlock, LayoutDashboard, Target, Loader2, CheckCircle2, Search } from 'lucide-react';
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('student');
+  const [isAuthorized, setIsAuthorized] = useState(false);
+  const [password, setPassword] = useState('');
+  const [userInput, setUserInput] = useState('');
+  const [analysis, setAnalysis] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  
+  const TEACHER_PASSWORD = "science"; // 예시 비밀번호
+
+  const currentTopic = "인공지능(AI)이 쓴 글은 창작물인가, 저작권 침해인가?";
+
+  const analyzeLogic = async () => {
+    if (!userInput.trim()) return;
+    setIsLoading(true);
+    
+    // 비속어 필터링(간이)
+    const badWords = ["바보", "멍청이", "죽어", "욕설"];
+    if (badWords.some(word => userInput.includes(word))) {
+      setAnalysis({ explanation: "죄송합니다. 학생다운 바르고 고운 언어를 사용해 주세요. 다시 입력해 주세요." });
+      setIsLoading(false);
+      return;
+    }
+
+    const prompt = `주제: ${currentTopic}. 학생 주장: "${userInput}". 
+      1. 논리적 오류(성급한 일반화, 흑백 논리 등) 분석.
+      2. 과학/기술적 오개념 교정.
+      3. 중학생 눈높이에서 비유를 활용한 친절한 피드백.
+      4. 논리적/과학적 근거를 보완한 개선된 문장.
+      JSON 형식: {"logicalErrors": [], "scientificMistakes": [], "explanation": "", "improvedSentence": ""}`;
+
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: "application/json" } })
+      });
+      const data = await response.json();
+      setAnalysis(JSON.parse(data.candidates[0].content.parts[0].text));
+    } catch (err) {
+      setAnalysis({ explanation: "분석 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요." });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleLogin = () => {
+    if (password === TEACHER_PASSWORD) {
+      setIsAuthorized(true);
+      setActiveTab('teacher');
+    } else {
+      alert("비밀번호가 틀렸습니다.");
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 p-4 md:p-8">
+      <nav className="max-w-5xl mx-auto flex justify-between items-center pb-8">
+        <h1 className="text-2xl font-bold text-indigo-700 flex items-center gap-2"><BrainCircuit /> 과학 논리 멘토</h1>
+        <div className="flex gap-2">
+          <button onClick={() => setActiveTab('student')} className={`px-4 py-2 rounded-lg ${activeTab === 'student' ? 'bg-indigo-600 text-white' : 'bg-white border'}`}>학생 모드</button>
+          <button onClick={() => { if(!isAuthorized) setActiveTab('login'); else setActiveTab('teacher'); }} className={`px-4 py-2 rounded-lg ${activeTab === 'teacher' ? 'bg-indigo-600 text-white' : 'bg-white border'}`}>교사용 대시보드</button>
+        </div>
+      </nav>
+
+      <main className="max-w-5xl mx-auto">
+        {activeTab === 'student' && (
+          <div className="grid gap-6">
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-indigo-100">
+              <h3 className="font-bold text-indigo-800 flex items-center gap-2 mb-2"><Target size={18}/> 토론 주제: {currentTopic}</h3>
+              <textarea className="w-full h-32 p-4 border rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none" value={userInput} onChange={(e) => setUserInput(e.target.value)} placeholder="당신의 과학적 주장을 논리적으로 입력해 보세요..." />
+              <button onClick={analyzeLogic} disabled={isLoading} className="mt-4 w-full bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">
+                {isLoading ? <Loader2 className="animate-spin mx-auto" /> : '분석 시작하기'}
+              </button>
+            </div>
+            
+            {analysis && (
+              <div className="bg-white p-6 rounded-2xl shadow-sm border space-y-4">
+                <h4 className="font-bold text-lg text-slate-800">멘토의 피드백</h4>
+                <p className="text-slate-600 bg-slate-50 p-4 rounded-lg">{analysis.explanation}</p>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {analysis.logicalErrors && <div><h5 className="font-bold text-red-600">논리적 개선점</h5><ul className="list-disc pl-5">{analysis.logicalErrors.map((e,i)=><li key={i}>{e}</li>)}</ul></div>}
+                  {analysis.scientificMistakes && <div><h5 className="font-bold text-amber-600">과학적 보완점</h5><ul className="list-disc pl-5">{analysis.scientificMistakes.map((e,i)=><li key={i}>{e}</li>)}</ul></div>}
+                </div>
+                {analysis.improvedSentence && <div className="p-4 bg-emerald-50 rounded-lg border border-emerald-200"><strong>개선된 문장:</strong> {analysis.improvedSentence}</div>}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'login' && !isAuthorized && (
+          <div className="max-w-sm mx-auto bg-white p-8 rounded-2xl shadow-sm border text-center">
+            <Lock className="mx-auto mb-4 text-indigo-600" size={48} />
+            <h2 className="text-xl font-bold mb-4">교사 인증이 필요합니다</h2>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full p-3 border rounded-lg mb-4" placeholder="비밀번호 입력" />
+            <button onClick={handleLogin} className="w-full bg-indigo-600 text-white py-3 rounded-lg font-bold">인증 완료</button>
+          </div>
+        )}
+
+        {activeTab === 'teacher' && isAuthorized && (
+          <div className="bg-white p-8 rounded-2xl shadow-sm border">
+            <h2 className="text-xl font-bold mb-6 flex items-center gap-2"><LayoutDashboard /> 학생 활동 모니터링</h2>
+            <div className="text-slate-500 text-center py-12">현재 대기 중인 학생 기록이 없습니다. 학생들이 분석을 완료하면 이곳에 표시됩니다.</div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
